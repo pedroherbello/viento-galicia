@@ -30,4 +30,6 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Clave del servicio de la gráfica de meteogalicia.gal, para rellenar huecos (opcional).
+          MG_APIKEY: ${{ secrets.MG_APIKEY }}
         run: bash scripts/loop.sh
