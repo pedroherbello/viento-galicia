@@ -106,10 +106,11 @@ button{font:inherit;color:inherit}
 .chart-title h3 .subt{color:var(--muted);font-weight:400}
 .chart-title{align-items:center}
 .legend{margin:0 0 6px}
-.zoom{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
-.zoom button{appearance:none;border:0;background:transparent;color:var(--muted);font:500 12px/1 var(--f-mono);padding:7px 11px;border-radius:999px;cursor:pointer;min-height:30px;font-variant-numeric:tabular-nums;transition:background .15s,color .15s}
-.zoom button:hover{color:var(--ink)}
-.zoom button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.units{display:flex;justify-content:flex-end;margin-bottom:-12px}
+.zoom,.seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--bg)}
+.zoom button,.seg button{appearance:none;border:0;background:transparent;color:var(--muted);font:500 12px/1 var(--f-mono);padding:7px 11px;border-radius:999px;cursor:pointer;min-height:30px;font-variant-numeric:tabular-nums;transition:background .15s,color .15s}
+.zoom button:hover,.seg button:hover{color:var(--ink)}
+.zoom button[aria-pressed="true"],.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .plot.zoomed{cursor:grab}
 .plot.panning{cursor:grabbing}
 .hint{margin:6px 0 0;font-size:12px;color:var(--muted)}
@@ -187,6 +188,9 @@ footer p{margin:0;max-width:80ch}
 <div class="wrap">
 
   <h1 class="sr">Viento en nudos: Coruña-Dique, Punta Langosteira y Cangas-Porto</h1>
+  <div class="units"><div class="seg" id="units" role="group" aria-label="Unidades del viento">
+    <button type="button" data-u="kn" aria-pressed="true">nudos</button><button type="button" data-u="kmh" aria-pressed="false">km/h</button>
+  </div></div>
   <nav class="now" id="now" aria-label="Viento ahora en cada spot"></nav>
   <main id="spots" style="display:grid;gap:22px"></main>
 
@@ -242,7 +246,15 @@ const fmtHour = new Intl.DateTimeFormat("es-ES",{timeZone:TZ,hour:"2-digit",hour
 const parseUTC = s => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s||""); return m ? Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]) : NaN; };
 const kn = ms => (ms==null||!isFinite(ms)) ? null : ms*KN;
 const r0 = v => v==null ? "–" : String(Math.round(v));
-const kmh = k => k==null ? "" : Math.round(k/KN*3.6)+" km/h";
+// Unidad de presentación: todo se calcula en nudos y solo se convierte al mostrar.
+const KMH = 1.852;
+let UNIT = "kn"; try{ if(localStorage.getItem("vg-unit")==="kmh") UNIT = "kmh"; }catch(_){}
+const F = () => UNIT==="kmh" ? KMH : 1;
+const U = () => UNIT==="kmh" ? "km/h" : "kn";
+const UL = () => UNIT==="kmh" ? "km/h" : "nudos";
+const dv = k => k==null ? null : k*F();
+const rv = k => r0(dv(k));
+const alt = k => k==null ? "" : UNIT==="kmh" ? Math.round(k)+" kn" : Math.round(k*KMH)+" km/h";
 const cardinal = d => d==null ? "–" : CARD[Math.round((((d%360)+360)%360)/22.5)%16];
 const beaufort = k => { if(k==null) return null; const v=Math.round(k); for(let i=0;i<BFT.length;i++) if(v<BFT[i][0]) return {n:i,name:BFT[i][1]}; };
 const ago = t => { const m = Math.round((Date.now()-t)/60000); if(m<1) return "ahora mismo"; if(m<60) return `hace ${m} min`; const h=Math.floor(m/60); if(h<24) return `hace ${h} h${m%60?" "+(m%60)+" min":""}`; return `hace ${Math.floor(h/24)} d`; };
@@ -258,7 +270,7 @@ function buildShell(){
   $("#now").innerHTML = SPOTS.map(s=>`
     <a class="card skel" href="#${s.key}" id="c-${s.key}">
       <span class="nm"><span class="f">${esc(s.name)}</span><span class="s">${esc(s.short)}</span></span>
-      <span class="big">–<small>kn</small></span>
+      <span class="big">–<small class="unit">${U()}</small></span>
       <span class="meta"><span>Racha –</span><span>&nbsp;</span></span>
     </a>`).join("");
   $("#spots").innerHTML = SPOTS.map(s=>`
@@ -269,8 +281,8 @@ function buildShell(){
         ${dialSVG(s.key)}
         <div class="right" id="ro-${s.key}">
           <div class="readout skel">
-            <div class="ro"><span class="lb"><span class="f">Viento medio</span><span class="s">Medio</span></span><span class="vl">–<small>kn</small></span><span class="sm">&nbsp;</span></div>
-            <div class="ro"><span class="lb">Racha</span><span class="vl">–<small>kn</small></span><span class="sm">&nbsp;</span></div>
+            <div class="ro"><span class="lb"><span class="f">Viento medio</span><span class="s">Medio</span></span><span class="vl">–<small class="unit">${U()}</small></span><span class="sm">&nbsp;</span></div>
+            <div class="ro"><span class="lb">Racha</span><span class="vl">–<small class="unit">${U()}</small></span><span class="sm">&nbsp;</span></div>
             <div class="ro"><span class="lb">Viene del</span><span class="vl">–</span><span class="sm">&nbsp;</span></div>
           </div>
         </div>
@@ -364,18 +376,18 @@ function renderSpot(s, doc){
   card.classList.remove("skel");
   card.classList.toggle("is-stale", !!(L && stale)); right.classList.toggle("is-stale", !!(L && stale));
   card.innerHTML = `<span class="nm"><span class="f">${esc(s.name)}</span><span class="s">${esc(s.short)}</span></span>
-    <span class="big">${r0(L&&L.vv)}<small>kn</small></span>
-    <span class="meta"><span>Racha <b class="mono">${r0(L&&L.g)}</b></span>
+    <span class="big">${rv(L&&L.vv)}<small>${U()}</small></span>
+    <span class="meta"><span>Racha <b class="mono">${rv(L&&L.g)}</b></span>
       <span>${arrowSVG(L&&L.d)}<b>${cardinal(L&&L.d)}</b><span class="t mono"> · ${L?fmtHM.format(L.t):"–"}</span></span>${L&&stale?`<span class="age">Sin datos ${ago(L.t)}</span>`:""}</span>`;
-  card.setAttribute("aria-label", L ? `${s.name}: ${r0(L.vv)} nudos de media, racha ${r0(L.g)}, viene del ${CARD_LONG[cardinal(L.d)]||"–"}, lectura de las ${fmtHM.format(L.t)}` : s.name);
+  card.setAttribute("aria-label", L ? `${s.name}: ${rv(L.vv)} ${UL()} de media, racha ${rv(L.g)}, viene del ${CARD_LONG[cardinal(L.d)]||"–"}, lectura de las ${fmtHM.format(L.t)}` : s.name);
   const dir = L&&L.d!=null ? cardinal(L.d) : null;
   const verdict = L && L.vv!=null
-    ? `<b>${r0(L.vv)} kn${L.g!=null?`, rachas de ${r0(L.g)}`:""}</b>${dir?` del ${CARD_LONG[dir]}`:""}: ${feel(L.vv, L.g)}.${tr?` Rachas <b>${tr.w}</b> en las últimas 3 h.`:""}${stale?` <span style="color:var(--warn)">La lectura tiene más de 40 min.</span>`:""}`
+    ? `<b>${rv(L.vv)} ${U()}${L.g!=null?`, rachas de ${rv(L.g)}`:""}</b>${dir?` del ${CARD_LONG[dir]}`:""}: ${feel(L.vv, L.g)}.${tr?` Rachas <b>${tr.w}</b> en las últimas 3 h.`:""}${stale?` <span style="color:var(--warn)">La lectura tiene más de 40 min.</span>`:""}`
     : "Sin lectura de 10 minutos.";
   right.innerHTML = `
     <div class="readout">
-      <div class="ro"><span class="lb"><span class="f">Viento medio</span><span class="s">Medio</span></span><span class="vl">${r0(L&&L.vv)}<small>kn</small></span><span class="sm mono">${kmh(L&&L.vv)||"&nbsp;"}</span></div>
-      <div class="ro"><span class="lb">Racha</span><span class="vl">${r0(L&&L.g)}<small>kn</small></span><span class="sm mono">${kmh(L&&L.g)||"&nbsp;"}</span></div>
+      <div class="ro"><span class="lb"><span class="f">Viento medio</span><span class="s">Medio</span></span><span class="vl">${rv(L&&L.vv)}<small>${U()}</small></span><span class="sm mono">${alt(L&&L.vv)||"&nbsp;"}</span></div>
+      <div class="ro"><span class="lb">Racha</span><span class="vl">${rv(L&&L.g)}<small>${U()}</small></span><span class="sm mono">${alt(L&&L.g)||"&nbsp;"}</span></div>
       <div class="ro"><span class="lb">Viene del</span><span class="vl">${dir||"–"}</span><span class="sm mono">${dir?`${Math.round(L.d)}° · hacia ${opp(L.d)}`:"&nbsp;"}</span></div>
     </div>
     <p class="verdict">${verdict}</p>
@@ -471,16 +483,18 @@ function drawChart(s, doc){
   const visH = allH.filter(o=>o.t>tMin && o.t-3600e3<tMax);
   const inM = visM.filter(o=>o.t>=tMin && o.t<=tMax);
   const pts = [...inM, ...visH.map(o=>({t:o.t, g:o.g, d:o.d, v:null, k:"h"}))].sort((a,b)=>a.t-b.t);
-  const vmax = Math.max(10, ...pts.map(o=>Math.max(o.g||0,o.v||0)));
-  const step = vmax>45?10:5, yMax = Math.ceil((vmax+1)/step)*step;
+  const fu = F(), km = UNIT==="kmh";
+  const vmax = Math.max(10, ...pts.map(o=>Math.max(o.g||0,o.v||0)))*fu;   // en la unidad mostrada
+  const step = km ? (vmax>90?20:10) : (vmax>45?10:5), yMax = Math.ceil((vmax+1)/step)*step;
   const x = t => pl + (t-tMin)/span*iw;
-  const y = v => pt + ih - v/yMax*ih;
+  const yD = v => pt + ih - v/yMax*ih;        // v en la unidad mostrada (ejes)
+  const y = v => yD(v*fu);                    // v en nudos (datos)
   const hourW = iw/(span/3600e3);
   const cid = `clip-${s.key}`;
   let g = `<defs><clipPath id="${cid}"><rect x="${pl}" y="0" width="${iw}" height="${base+1}"/></clipPath></defs>`;
-  for(let v=0; v<=yMax; v+=step){ g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
-    g+=`<text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`; }
-  g+=`<text x="${pl-6}" y="${pt-12}" text-anchor="end">kn</text>`;
+  for(let v=0; v<=yMax; v+=step){ g+=`<line x1="${pl}" x2="${W-pr}" y1="${yD(v)}" y2="${yD(v)}" stroke="var(--grid)"/>`;
+    g+=`<text x="${pl-6}" y="${yD(v)+4}" text-anchor="end">${v}</text>`; }
+  g+= km ? `<text x="0" y="${pt-12}" text-anchor="start">km/h</text>` : `<text x="${pl-6}" y="${pt-12}" text-anchor="end">kn</text>`;
   // x axis in local (peninsular) time; positions stay on the UTC timeline, so DST days get 23 or 25 hours
   const minPx = narrow ? 46 : 54;
   const stepMin = [30,60,120,180,360,720].find(m => m/60*hourW >= minPx) || 720;
@@ -547,7 +561,7 @@ function drawChart(s, doc){
       if(o.v!=null) d+=`<circle class="md" cx="${x(o.t).toFixed(1)}" cy="${y(o.v).toFixed(1)}" r="${r.length<=2?3.5:2.6}"/>`;
       if(o.g!=null) d+=`<circle class="gd" cx="${x(o.t).toFixed(1)}" cy="${y(o.g).toFixed(1)}" r="${r.length<=2?3:2.2}"/>`; } }
   }
-  if(yMax>=12){ d+=`<line class="ref" x1="${pl}" x2="${W-pr}" y1="${y(12)}" y2="${y(12)}"/>`; }
+  if(yMax>=12*fu){ d+=`<line class="ref" x1="${pl}" x2="${W-pr}" y1="${y(12)}" y2="${y(12)}"/>`; }
   // direction row: one arrow per reading when there is room, otherwise one per hour
   d += `</g>`;
   let a = "";
@@ -577,13 +591,13 @@ function drawChart(s, doc){
   $(`#sub-${s.key}`).textContent = allM.length ? (allH.length ? "· cada 10 min donde hay lecturas guardadas · hora peninsular" : "· cada 10 min · hora peninsular") : "· racha máxima de cada hora · hora peninsular";
   $(`#lg-${s.key}`).innerHTML = (allM.length?`<span><span class="sw l" style="background:var(--meanc)"></span>Viento medio</span><span><span class="sw l" style="background:var(--gust)"></span>Racha máxima</span>`:"")
     + (allH.length?`<span><span class="sw" style="background:var(--b0);opacity:.45"></span>Racha máx. horaria${allM.length?", sin datos de 10 min":""}</span>`:"")
-    + (yMax>=12?`<span><span class="sw l dash"></span>12 kn, planeo</span>`:"");
+    + (yMax>=12*fu?`<span><span class="sw l dash"></span>${km?"22 km/h":"12 kn"}, planeo</span>`:"");
   hostEl.className = "plot" + ((view.span<ZMAX || view.end!=null) ? " zoomed" : ""); hostEl.tabIndex=0;
   hostEl.setAttribute("role","group");
   hostEl.setAttribute("aria-label",`Gráfica de ${s.name}. Flechas: recorrer lecturas. Más y menos: ampliar o reducir. Cero: volver a las últimas ${DEF_H} horas.`);
   hostEl.innerHTML = `<svg class="chart${intro?" intro":""}" viewBox="0 0 ${W} ${HGT}" width="${W}" height="${HGT}" aria-hidden="true">${g}</svg>`;
   const topG = [...allM, ...allH].filter(o=>o.g!=null).reduce((a,b)=>!a||b.g>a.g?b:a,null);
-  sum.textContent = topG ? `Racha máxima en 48 horas: ${r0(topG.g)} nudos, ${fmtDay.format(topG.t)} a las ${fmtHM.format(topG.t)}, del ${CARD_LONG[cardinal(topG.d)]||"–"}.` : "";
+  sum.textContent = topG ? `Racha máxima en 48 horas: ${rv(topG.g)} ${UL()}, ${fmtDay.format(topG.t)} a las ${fmtHM.format(topG.t)}, del ${CARD_LONG[cardinal(topG.d)]||"–"}.` : "";
 
   const el = hostEl.querySelector("svg"), xh = el.querySelector(".xh"), xm = el.querySelector(".xm"), xg = el.querySelector(".xg");
   const px = o => o.k==="h" ? x(Math.min(Math.max(o.t-1800e3, tMin), tMax)) : x(o.t);
@@ -598,9 +612,9 @@ function drawChart(s, doc){
     const dirTxt = o.d!=null ? ` · del ${cardinal(o.d)} ${Math.round(o.d)}°` : "";
     if(o.k==="h"){
       const a0=fmtHM.format(o.t-3600e3), a1=fmtHM.format(o.t);
-      tip.innerHTML = `<b>${fmtDay.format(o.t-3600e3)} · ${a0===a1?`hasta las ${a1} (cambio de hora)`:`${a0}–${a1}`}</b><br>Racha máx. de la hora ${r0(o.g)} kn${dirTxt}<br><span style="opacity:.75">Sin lecturas de 10 min</span>`;
+      tip.innerHTML = `<b>${fmtDay.format(o.t-3600e3)} · ${a0===a1?`hasta las ${a1} (cambio de hora)`:`${a0}–${a1}`}</b><br>Racha máx. de la hora ${rv(o.g)} ${U()}${dirTxt}<br><span style="opacity:.75">Sin lecturas de 10 min</span>`;
     } else {
-      tip.innerHTML = `<b>${fmtDay.format(o.t)} · ${fmtHM.format(o.t)}</b><br>${[o.v!=null?`Medio ${r0(o.v)} kn`:"",o.g!=null?`Racha ${r0(o.g)} kn`:""].filter(Boolean).join(" · ")}${dirTxt}`;
+      tip.innerHTML = `<b>${fmtDay.format(o.t)} · ${fmtHM.format(o.t)}</b><br>${[o.v!=null?`Medio ${rv(o.v)} ${U()}`:"",o.g!=null?`Racha ${rv(o.g)} ${U()}`:""].filter(Boolean).join(" · ")}${dirTxt}`;
     }
     const r = el.getBoundingClientRect(), cw = wrap.clientWidth, half = Math.min(120, cw/2);
     tip.style.left = Math.min(Math.max(X*(r.width/W), half), cw-half)+"px";
@@ -771,6 +785,15 @@ async function load(manual){
 
 /* ---------- boot ---------- */
 buildShell();
+function setUnit(u){
+  UNIT = u==="kmh" ? "kmh" : "kn";
+  try{ localStorage.setItem("vg-unit", UNIT); }catch(_){}
+  document.querySelectorAll("#units button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.u===UNIT)));
+  document.querySelectorAll(".unit").forEach(e=>e.textContent = U());
+  if(state.loaded) renderAll();
+}
+document.querySelectorAll("#units button").forEach(b=>b.addEventListener("click", ()=>setUnit(b.dataset.u)));
+setUnit(UNIT);
 $("#refresh").hidden = false;
 $("#refresh").addEventListener("click", ()=>load(true));
 let resizeT, lastW = 0;
